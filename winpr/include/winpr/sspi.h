@@ -1514,6 +1514,20 @@ extern "C"
  * the lsa4posix context id. */
 #define SECPKG_ATTR_WINPR_TSPKG_CONTEXT 1201
 
+/* WinPR-private context attribute: a logon credential the security package itself provides for
+ * TSRemoteGuardCreds (CredSSP's Remote Credential Guard), a package name and a buffer in that
+ * package's format. A package that answers it is delegated with its own credential instead of
+ * a Kerberos ticket logon. Both buffers are freed with FreeContextBuffer. */
+#define SECPKG_ATTR_WINPR_REMOTE_GUARD_CREDENTIAL 1202
+
+	typedef struct
+	{
+		UINT32 cbPackageName; /* UTF-16LE, no terminator */
+		BYTE* PackageName;
+		UINT32 cbCredBuffer;
+		BYTE* CredBuffer;
+	} SecPkgContext_WinPrRemoteGuardCredential;
+
 	typedef struct
 	{
 		char User[256 + 1];

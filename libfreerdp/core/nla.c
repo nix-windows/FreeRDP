@@ -1865,6 +1865,38 @@ static BOOL nla_encode_ts_password_credentials(rdpNla* nla, WinPrAsn1Encoder* en
 }
 
 WINPR_ATTR_NODISCARD
+static BOOL nla_write_TSRemoteGuardPackageOwnCred(rdpNla* nla, WinPrAsn1Encoder* enc,
+                                                 BOOL* written)
+{
+	SecPkgContext_WinPrRemoteGuardCredential cred = WINPR_C_ARRAY_INIT;
+	SecurityFunctionTable* table = nullptr;
+	CtxtHandle context = WINPR_C_ARRAY_INIT;
+	BOOL ret = TRUE;
+
+	*written = FALSE;
+	credssp_auth_tableAndContext(nla->auth, &table, &context);
+	if (!table->QueryContextAttributes ||
+	    table->QueryContextAttributes(&context, SECPKG_ATTR_WINPR_REMOTE_GUARD_CREDENTIAL,
+	                                  &cred) != SEC_E_OK)
+		return TRUE;
+
+	const WinPrAsn1_OctetString packageName = { cred.cbPackageName, cred.PackageName };
+	const WinPrAsn1_OctetString credBuffer = { cred.cbCredBuffer, cred.CredBuffer };
+	/* packageName [0] OCTET STRING, credBuffer [1] OCTET STRING */
+	if (!WinPrAsn1EncContextualOctetString(enc, 0, &packageName) ||
+	    !WinPrAsn1EncContextualOctetString(enc, 1, &credBuffer))
+		ret = FALSE;
+	*written = ret;
+
+	if (table->FreeContextBuffer)
+	{
+		(void)table->FreeContextBuffer(cred.PackageName);
+		(void)table->FreeContextBuffer(cred.CredBuffer);
+	}
+	return ret;
+}
+
+WINPR_ATTR_NODISCARD
 static BOOL nla_encode_ts_remoteguard_credentials(rdpNla* nla, WinPrAsn1Encoder* enc)
 {
 	WINPR_ASSERT(nla);
@@ -1878,7 +1910,11 @@ static BOOL nla_encode_ts_remoteguard_credentials(rdpNla* nla, WinPrAsn1Encoder*
 	if (!WinPrAsn1EncContextualSeqContainer(enc, 0))
 		return FALSE;
 
-	if (!nla_write_TSRemoteGuardKerbCred(nla, enc) || !WinPrAsn1EncEndContainer(enc))
+	/* the package's own credential if it has one, else a Kerberos ticket logon */
+	BOOL own = FALSE;
+	if (!nla_write_TSRemoteGuardPackageOwnCred(nla, enc, &own))
+		return FALSE;
+	if ((!own && !nla_write_TSRemoteGuardKerbCred(nla, enc)) || !WinPrAsn1EncEndContainer(enc))
 		return FALSE;
 
 	/* TODO: compute the NTLM supplemental creds */
